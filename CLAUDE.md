@@ -80,7 +80,16 @@ All timestamps use US Central Time (CST/CDT), never UTC. This covers changelog h
 - the build passes (`build_exe.ps1`: tests, ProductVersion, self-tests)
 - both EXEs are newer than the last commit
 
-It only warns when the README or CLAUDE.md "Current version" lines are stale. The CI check runs only if `.github/workflows/ci.yml` exists; there is no workflow yet.
+It only warns when the README or CLAUDE.md "Current version" lines are stale. It also requires a green CI run for the exact commit, and waits if that run is still in progress.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push and PR to master, and on demand. Everything runs on Windows:
+
+- **tests**: pytest on Python 3.9 (the minimum in `pyproject.toml`), 3.12 and 3.13, a CLI smoke test (`--version`, `--list`, `--list --json`), and the GUI `--self-test` from source with `QT_QPA_PLATFORM=offscreen`.
+- **build**: runs after tests pass. It runs `build_exe.ps1 -SkipTests` and uploads both EXEs plus `selftest.json` as an artifact (kept 14 days).
+
+Keep the code Python 3.9 compatible: every module has `from __future__ import annotations`, and the code uses no `match` statements and no `X | Y` outside annotations. GitHub runners run as Administrator, so on CI `_is_elevated()` is true and system directories count as writable. They are still hidden by default.
 
 The release notes come from `notes/release/vX.Y.Z.md` if that file exists, otherwise from the CHANGELOG section. A Download section is always added: download both EXEs into one folder, plus sizes and SHA-256. The script creates an annotated tag, pushes it, then runs `gh release create --verify-tag` with both EXEs and their `.sha256` files. To test it without publishing, use a scratch clone whose origin is a local bare repo, since `-DryRun` in the real repo stops on an existing tag.
 

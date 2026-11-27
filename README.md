@@ -148,7 +148,9 @@ The script creates `venv\`, installs PyQt6, PyInstaller and pytest, then:
 ```
 
 The script stops unless the working tree is clean and pushed, the tag is unused,
-`CHANGELOG.md` has an entry for the version, and the build and self-tests pass.
+`CHANGELOG.md` has an entry for the version, the commit's
+[CI run](https://github.com/juren53/ExeInstall/actions) is green, and the local
+build and self-tests pass.
 It then tags `vX.Y.Z` and publishes both EXEs with SHA-256 checksums. Options:
 `-Yes`, `-Draft`, `-SkipBuild`, `-NotesFile x.md`, and `-SkipCI` (emergencies only).
 

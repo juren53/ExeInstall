@@ -5,6 +5,14 @@ All notable changes to the ExeInstall project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## ExeInstall [Unreleased]
+
+### Added
+- GitHub Actions CI (`.github/workflows/ci.yml`), all on Windows. It runs the tests
+  on Python 3.9, 3.12 and 3.13, a CLI smoke test and the GUI self-test from source.
+  It then builds both EXEs with their self-tests and uploads them as an artifact.
+  `release.ps1` now requires this run to be green.
+
 ## ExeInstall [0.1.1] - 2026-11-27 1653 CST
 
 ### Added
