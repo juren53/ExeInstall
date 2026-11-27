@@ -1,10 +1,23 @@
 import json
 import os
+import struct
+import sys
+import time
 from pathlib import Path
 
 import pytest
 
-from exeinstall import cli, core
+from exeinstall import cli, core, exeinfo
+
+
+def _fake_pe(path: Path, timestamp: int, filler: bytes = b"") -> Path:
+    """Minimal MZ + PE header with the given link timestamp (no version resource)."""
+    dos = bytearray(64)
+    dos[:2] = b"MZ"
+    dos[0x3C:0x40] = struct.pack("<I", 64)
+    pe = b"PE\0\0" + struct.pack("<HHI", 0x8664, 0, timestamp)
+    path.write_bytes(bytes(dos) + pe + filler)
+    return path
 
 
 @pytest.fixture
@@ -120,6 +133,77 @@ def test_cli_json_install_and_exists(env, capsys):
     assert data["error_type"] == "TargetExistsError"
     assert cli.main(args + ["--force"]) == cli.EXIT_OK
     assert json.loads(capsys.readouterr().out)["replaced"]
+
+
+def test_pe_timestamp(tmp_path):
+    ts = int(time.mktime((2025, 3, 4, 5, 6, 0, 0, 0, -1)))
+    info = exeinfo.get_exe_info(_fake_pe(tmp_path / "a.exe", ts))
+    assert info.build_time == "2025-03-04 05:06"
+    assert info.version is None
+    # Reproducible-build hashes / zero are not dates
+    assert exeinfo.get_exe_info(_fake_pe(tmp_path / "b.exe", 0)).build_time is None
+    assert exeinfo.get_exe_info(_fake_pe(tmp_path / "c.exe", 0xFFFFFFF0)).build_time is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="version.dll is Windows-only")
+def test_version_resource_of_real_exe():
+    info = exeinfo.get_exe_info(sys.executable)  # python.exe carries a version resource
+    assert info.fixed_version and info.fixed_version.startswith(
+        f"{sys.version_info.major}.{sys.version_info.minor}.")
+    assert info.product_name and "Python" in info.product_name
+    d = info.to_dict()
+    assert d["version"] and d["summary"] and d["size_text"]
+
+
+def test_compare():
+    def mk(path, ver, size=10):
+        return exeinfo.ExeInfo(path=str(path), size=size, fixed_version=ver)
+    assert exeinfo.compare(mk("x1", "1.2.0.0"), mk("x2", "1.1.9.0", 11)) == "upgrade"
+    assert exeinfo.compare(mk("x1", "1.0.0.0"), mk("x2", "1.1.0.0", 11)) == "downgrade"
+    assert exeinfo.compare(mk("x1", "1.0.0.0"), mk("x2", "1.0.0.0", 11)) == "same version"
+    assert exeinfo.compare(mk("x1", None), mk("x2", "1.0.0.0", 11)) == "unknown"
+    # falls back to the version string when there's no fixed version
+    a = exeinfo.ExeInfo(path="x1", size=1, file_version="2.0 (build 7)")
+    b = exeinfo.ExeInfo(path="x2", size=2, file_version="1.9")
+    assert exeinfo.compare(a, b) == "upgrade"
+
+
+def test_replace_reports_old_info_and_identical(env):
+    core.install_exe(env["exe"], env["bin"])
+    r = core.install_exe(env["exe"], env["bin"], overwrite=True)
+    assert r.replaced_info is not None and r.replaced_info.size == env["exe"].stat().st_size
+    assert r.comparison == "identical"  # computed before the overwrite, not after
+
+
+def test_cli_json_includes_version_info(env, capsys):
+    ts = int(time.mktime((2024, 1, 2, 3, 4, 0, 0, 0, -1)))
+    _fake_pe(env["bin"] / "tool.exe", ts, b"old")
+    assert cli.main(["--list", "--json", str(env["exe"])]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["source_info"]["size"] == env["exe"].stat().st_size
+    assert data["existing_info"][0]["build_time"] == "2024-01-02 03:04"
+    top = data["candidates"][0]
+    assert top["has_same_name"] and top["existing_info"]["build_time"] == "2024-01-02 03:04"
+    assert top["comparison"] == "unknown"
+
+    args = [str(env["exe"]), "--dest", str(env["bin"]), "--json", "--no-add-to-path"]
+    assert cli.main(args) == cli.EXIT_EXISTS
+    data = json.loads(capsys.readouterr().out)
+    assert data["target_info"]["build_time"] == "2024-01-02 03:04"
+    assert data["source_info"] and data["comparison"] == "unknown"
+    assert cli.main(args + ["--force"]) == cli.EXIT_OK
+    data = json.loads(capsys.readouterr().out)
+    assert data["replaced_info"]["build_time"] == "2024-01-02 03:04"
+
+
+def test_cli_interactive_shows_comparison(env, capsys):
+    _fake_pe(env["bin"] / "tool.exe", 0, b"old")
+    answers = iter(["1", "y"])
+    r = cli.run_cli(str(env["exe"]), input_fn=lambda _: next(answers),
+                    add_to_path=False)
+    out = capsys.readouterr().out
+    assert r is not None and r.replaced
+    assert "already exists:" in out and "new:" in out and "existing:" in out
 
 
 def test_cli_yes_requires_source(env, capsys):

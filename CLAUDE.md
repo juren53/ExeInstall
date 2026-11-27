@@ -10,7 +10,7 @@ ExeInstall installs a standalone Windows `.exe` into a directory on PATH so it c
 - **CLI**: `python -m exeinstall`, built as `ExeInstall.exe` (`cli.py`).
 - **Qt6 GUI**: `ExeInstallGui.exe` (`gui.py`). It is a front end that **drives the CLI** in a subprocess.
 
-GitHub: `juren53/ExeInstall` (public). Current version: v0.1.1. The project follows the ATW/VTW conventions (`~/Projects/audio-tag-writer`, `~/Projects/video-tag-writer`).
+GitHub: `juren53/ExeInstall` (public). Current version: v0.1.2. The project follows the ATW/VTW conventions (`~/Projects/audio-tag-writer`, `~/Projects/video-tag-writer`).
 
 ## Development Commands
 
@@ -25,11 +25,12 @@ To check the GUI without showing a window, run `python -c "from exeinstall.gui i
 
 ## Architecture
 
-Dependency flow: `constants` → `core` → `cli` → `gui`. `__init__` re-exports the public API and imports `gui` lazily, so the library works without Qt.
+Dependency flow: `constants` → `exeinfo` → `core` → `cli` → `gui`. `__init__` re-exports the public API and imports `gui` lazily, so the library works without Qt.
 
 | Module | Purpose |
 |---|---|
 | `constants.py` | APP_VERSION, APP_TIMESTAMP, APP_ORGANIZATION, EXE names |
+| `exeinfo.py` | `get_exe_info` (version resource via ctypes `version.dll`, PE link timestamp, size/mtime), `compare` (upgrade/downgrade/same version/identical/unknown) |
 | `core.py` | PATH scan (process + HKCU/HKLM registry), candidate ranking/filtering, `validate_exe` (MZ), atomic `install_exe`, shadowing, `add_to_user_path` |
 | `cli.py` | argparse, interactive prompts (`run_cli`, injectable `input_fn`), `--json` mode, exit codes |
 | `gui.py` | `ExeInstallDialog` (QDialog, CUA menus), `CliRunner`, `--self-test` |
@@ -40,7 +41,9 @@ Dependency flow: `constants` → `core` → `cli` → `gui`. `__init__` re-expor
 ### The GUI goes through the CLI
 The user asked for this design. `gui.py` must **not** import or call `core`. Every listing and install goes through `CliRunner` → `<cli> --cli --json ...`. A GUI feature that needs data the CLI doesn't expose must first be added to the CLI's JSON output.
 
-- JSON contract: `--list --json` returns `{source, source_error, target_name, existing[], candidates[]}`. An install with `--json` returns `{ok, target, replaced, on_path, shadowed_by, messages}`, or `{ok: false, error, error_type, target?}`.
+- JSON contract: `--list --json` returns `{source, source_error, source_info, target_name, existing[], existing_info[], candidates[]}`, and each candidate has `existing_info` and `comparison`. An install with `--json` returns `{ok, target, replaced, on_path, shadowed_by, messages, source_info, replaced_info, comparison}`, or `{ok: false, error, error_type, target?}`. Exit 4 adds `source_info`, `target_info` and `comparison`. Each `*_info` is `ExeInfo.to_dict()`, which includes the `version`, `summary` and `size_text` fields the GUI displays. The GUI doesn't import `exeinfo`.
+- The comparison against a file being replaced must be computed **before** the overwrite. `core.install_exe` does this. Comparing afterwards always gives "identical", because the target then holds the new bytes. A test covers this.
+- About the PE "Built" timestamp: reproducible builds (Go, Windows system files) store 0 or a hash there, which shows as "—". PyInstaller EXEs show the bootloader's link time, not when the app was packaged.
 - Exit codes: 0 ok, 1 error, 2 usage, 3 cancelled, **4 target exists**. The GUI uses exit code 4 to show its "Replace?" prompt. Keep `gui.EXIT_EXISTS` in sync with `cli.EXIT_EXISTS`.
 - `--json` implies no prompts and must print nothing to stdout except the JSON.
 

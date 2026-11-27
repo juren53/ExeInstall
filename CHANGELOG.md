@@ -5,9 +5,32 @@ All notable changes to the ExeInstall project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## ExeInstall [Unreleased]
+## ExeInstall [0.1.2] - 2026-11-27 1710 CST
 
 ### Added
+- **Version and date info** for the selected EXE and for any file it would overwrite.
+  A new `exeinstall.exeinfo` module (`get_exe_info`, `compare`, stdlib only) reads:
+  - the version resource: file/product version, product, company, description
+  - the PE header link timestamp (the date embedded in the EXE)
+  - file size and modified time
+
+  It classifies a replacement as upgrade, **downgrade**, same version, identical, or
+  unknown. Versions compare numerically, so 0.7.14a is newer than 0.7.6.
+  - CLI: prints the source's info, notes the version of each copy on PATH, and shows
+    a new-vs-existing comparison before "Replace it?". After replacing it prints
+    "(old -> new)".
+  - JSON: `--list --json` adds `source_info`, `existing_info[]`, and
+    `existing_info` + `comparison` per candidate. The exit-4 reply adds
+    `source_info`, `target_info` and `comparison`. A successful install adds
+    `source_info`, `replaced_info` and `comparison`.
+  - GUI: shows the source info under the path and the versions of the copies on PATH.
+    The Details column reads "already has version X". Below the list, a side-by-side
+    table shows what the selected directory would replace, with differing rows in
+    bold and the comparison coloured (a downgrade is red). The Replace prompt shows
+    the same table and warns on downgrades.
+  - Library: `InstallResult.replaced_info` and `InstallResult.comparison`, both
+    computed before the overwrite.
+
 - GitHub Actions CI (`.github/workflows/ci.yml`), all on Windows. It runs the tests
   on Python 3.9, 3.12 and 3.13, a CLI smoke test and the GUI self-test from source.
   It then builds both EXEs with their self-tests and uploads them as an artifact.

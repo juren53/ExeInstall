@@ -9,7 +9,7 @@ it as a command. ExeInstall comes in three forms:
 | **GUI** | `ExeInstallGui.exe` or `python -m exeinstall --gui` | Qt6 front end; it runs the CLI for every action |
 | **Library** | `import exeinstall` | Functions you can call from other Python programs, with no prompts |
 
-**Current version:** 0.1.1 (2026-11-27). See [CHANGELOG.md](CHANGELOG.md).
+**Current version:** 0.1.2 (2026-11-27). See [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does
 
@@ -29,7 +29,12 @@ it as a command. ExeInstall comes in three forms:
    `%LOCALAPPDATA%\Programs`, unwritable directories and stale PATH entries. Use
    `--all` / *View > Show All Directories* to see them anyway.
 3. **Prompt** you to choose a directory (or enter or browse to another one).
-4. **Copy** the EXE there, atomically. It asks before replacing an existing file,
+4. **Compare** before overwriting. ExeInstall shows each file's embedded version
+   details (version, product, company, description), its build date (from the PE
+   header), and its size and modified date. If the destination already has a file
+   with that name, it shows both side by side and says whether the new one is an
+   upgrade, a **downgrade**, the same version, or an identical file.
+5. **Copy** the EXE there, atomically. It asks before replacing an existing file,
    offers to add the directory to your user PATH if it isn't on it, and warns if
    another same-named EXE earlier on PATH would run instead.
 
@@ -102,6 +107,11 @@ try:
     exeinstall.install_exe("rg.exe", r"~\.local\bin", name="ripgrep")
 except exeinstall.TargetExistsError as e:
     print("already there:", e.target)
+
+# Version / date info and comparison
+info = exeinstall.get_exe_info(r"C:\Downloads\rg.exe")
+print(info.version, info.product_name, info.build_time, info.modified)
+print(exeinstall.compare_exe(info, exeinstall.get_exe_info(r"~\bin\rg.exe")))  # "upgrade", ...
 
 # Interactive front ends from your own program
 exeinstall.run_cli("rg.exe")          # terminal prompts; returns InstallResult or None

@@ -41,6 +41,7 @@ from .core import (  # noqa: E402
     resolve_command,
     validate_exe,
 )
+from .exeinfo import ExeInfo, compare as compare_exe, get_exe_info  # noqa: E402
 from .cli import main, run_cli  # noqa: E402
 
 
@@ -60,5 +61,6 @@ __all__ = [
     "SourceError", "TargetExistsError", "TargetInUseError",
     "add_to_user_path", "find_candidate_dirs", "find_existing", "install",
     "install_exe", "is_on_path", "path_dirs", "resolve_command", "validate_exe",
+    "ExeInfo", "get_exe_info", "compare_exe",
     "main", "run_cli", "run_gui", "__version__", "__commit_date__",
 ]

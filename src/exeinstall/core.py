@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Optional, Union
 
+from .exeinfo import ExeInfo, compare as compare_exe_info, get_exe_info
+
 PathLike = Union[str, "os.PathLike[str]"]
 
 #: Directories (relative to the user's home) that are conventional homes for
@@ -121,6 +123,12 @@ class InstallResult:
     #: when the command is typed; that file is reported here.
     shadowed_by: Optional[Path] = None
     messages: list[str] = field(default_factory=list)
+    #: Version/date info of the file that was overwritten (if any), read
+    #: just before it was replaced.
+    replaced_info: Optional[ExeInfo] = None
+    #: :func:`exeinfo.compare` of the new file against the replaced one,
+    #: computed before the overwrite (e.g. "upgrade", "downgrade").
+    comparison: Optional[str] = None
 
 
 # --------------------------------------------------------------------------- #
@@ -447,6 +455,13 @@ def install_exe(
     replaced = target.exists()
     if replaced and not overwrite:
         raise TargetExistsError(target)
+    replaced_info = comparison = None
+    if replaced:
+        try:
+            replaced_info = get_exe_info(target)
+            comparison = compare_exe_info(get_exe_info(src), replaced_info)
+        except OSError:
+            pass
 
     # Copy to a temp name first, then swap in atomically so a failed copy
     # never leaves a half-written executable behind.
@@ -468,6 +483,8 @@ def install_exe(
         target=target,
         replaced=replaced,
         on_path=is_on_path(dest),
+        replaced_info=replaced_info,
+        comparison=comparison,
     )
     winner = resolve_command(target_name)
     if winner is not None and _norm(winner) != _norm(target):

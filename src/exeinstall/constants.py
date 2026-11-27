@@ -8,8 +8,8 @@ read APP_VERSION from this file, so they need no edit.
 """
 
 APP_NAME = "ExeInstall"
-APP_VERSION = "0.1.1"
-APP_TIMESTAMP = "2026-11-27 16:53"
+APP_VERSION = "0.1.2"
+APP_TIMESTAMP = "2026-11-27 17:10"
 APP_ORGANIZATION = "SynchroSoft"
 APP_DESCRIPTION = "Install standalone executables into a directory on PATH"
 

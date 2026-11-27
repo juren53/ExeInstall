@@ -18,6 +18,7 @@ It is a QDialog, so another Qt application can embed it::
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import subprocess
@@ -39,6 +40,49 @@ EXIT_EXISTS = 4  # keep in sync with cli.EXIT_EXISTS
 
 def _norm(p: str) -> str:
     return os.path.normcase(os.path.normpath(p))
+
+
+# Wording + colour for the CLI's "comparison" values (exeinfo.compare).
+_COMPARISON = {
+    "identical": ("Identical file: replacing it changes nothing.", "#808080"),
+    "upgrade": ("The new file is a newer version.", "#2e8b57"),
+    "downgrade": ("The new file is an OLDER version (downgrade).", "#c42b1c"),
+    "same version": ("Same version number, but the files differ.", "#9d5d00"),
+    "unknown": ("The versions can't be compared.", "#808080"),
+}
+
+# (row label, key in the CLI's info dict)
+_INFO_ROWS = [
+    ("Version", "version"), ("Product", "product_name"), ("Company", "company_name"),
+    ("Description", "file_description"), ("Built", "build_time"),
+    ("Modified", "modified"), ("Size", "size_text"),
+]
+
+
+def _esc(v) -> str:
+    return html.escape(str(v)) if v not in (None, "") else "&mdash;"
+
+
+def comparison_html(comparison: Optional[str]) -> str:
+    if not comparison or comparison not in _COMPARISON:
+        return ""
+    text, color = _COMPARISON[comparison]
+    return f'<span style="color:{color}; font-weight:bold;">{html.escape(text)}</span>'
+
+
+def info_table_html(new: Optional[dict], old: Optional[dict],
+                    new_title: str = "New file", old_title: str = "Existing file") -> str:
+    """Side-by-side version/date table; rows that differ are bold."""
+    rows = [f"<tr><th></th><th align='left'>{new_title}</th>"
+            f"<th align='left'>{old_title}</th></tr>"]
+    for label, key in _INFO_ROWS:
+        a, b = (new or {}).get(key), (old or {}).get(key)
+        if a in (None, "") and b in (None, ""):
+            continue
+        weight = "bold" if a != b else "normal"
+        rows.append(f"<tr style='font-weight:{weight}'><td align='right'>{label}:</td>"
+                    f"<td>{_esc(a)}</td><td>{_esc(b)}</td></tr>")
+    return "<table cellspacing='0' cellpadding='3'>" + "".join(rows) + "</table>"
 
 
 def default_cli_command() -> list[str]:
@@ -165,12 +209,16 @@ class ExeInstallDialog(QtWidgets.QDialog):
         self.source_edit.editingFinished.connect(self.refresh)
         browse = QtWidgets.QPushButton("&Browse...")
         browse.clicked.connect(self.browse_source)
+        self.source_info_label = QtWidgets.QLabel()
+        self.source_info_label.setWordWrap(True)
+        self.source_info_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.existing_label = QtWidgets.QLabel()
         self.existing_label.setWordWrap(True)
         self.existing_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         src_lay.addWidget(self.source_edit, 0, 0)
         src_lay.addWidget(browse, 0, 1)
-        src_lay.addWidget(self.existing_label, 1, 0, 1, 2)
+        src_lay.addWidget(self.source_info_label, 1, 0, 1, 2)
+        src_lay.addWidget(self.existing_label, 2, 0, 1, 2)
         layout.addWidget(src_box)
 
         dst_box = QtWidgets.QGroupBox("&2. Install into")
@@ -184,6 +232,11 @@ class ExeInstallDialog(QtWidgets.QDialog):
         self.dir_tree.currentItemChanged.connect(lambda *_: self._update_state())
         self.dir_tree.itemDoubleClicked.connect(lambda *_: self.do_install())
         dst_lay.addWidget(self.dir_tree)
+        # What is (or isn't) already at the selected destination
+        self.dest_info_label = QtWidgets.QLabel()
+        self.dest_info_label.setWordWrap(True)
+        self.dest_info_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        dst_lay.addWidget(self.dest_info_label)
         row = QtWidgets.QHBoxLayout()
         self.show_all = QtWidgets.QCheckBox("Show s&ystem and package-managed directories")
         self.show_all.toggled.connect(lambda *_: self.refresh())
@@ -314,17 +367,26 @@ class ExeInstallDialog(QtWidgets.QDialog):
             self._busy(False)
         self._listing = data
 
+        info = data.get("source_info")
+        self.source_info_label.setText(
+            f"<span style='color:gray'>{html.escape(info['summary'])}</span>" if info else "")
+        self.source_info_label.setVisible(bool(info))
+
         name = data.get("target_name")
         existing = data.get("existing", [])
+        existing_info = data.get("existing_info") or [None] * len(existing)
         if not name:
             self.existing_label.setText("Choose an .exe file (Ctrl+O).")
         elif existing:
-            lines = [f"<b>{name}</b> is already on PATH:"]
-            lines += [f"&nbsp;&nbsp;{p}{' &larr; runs now' if i == 0 else ''}"
-                      for i, p in enumerate(existing)]
+            lines = [f"<b>{html.escape(name)}</b> is already on PATH:"]
+            for i, (p, inf) in enumerate(zip(existing, existing_info)):
+                ver = f" &nbsp;(version {html.escape(inf['version'])})" \
+                    if inf and inf.get("version") else ""
+                lines.append(f"&nbsp;&nbsp;{html.escape(p)}{ver}"
+                             f"{' &larr; runs now' if i == 0 else ''}")
             self.existing_label.setText("<br>".join(lines))
         else:
-            self.existing_label.setText(f"<b>{name}</b> is not currently on PATH.")
+            self.existing_label.setText(f"<b>{html.escape(name)}</b> is not currently on PATH.")
 
         cands = data.get("candidates", [])
         self._fill_tree(cands, select)
@@ -342,9 +404,15 @@ class ExeInstallDialog(QtWidgets.QDialog):
         warn = style.standardIcon(QtWidgets.QStyle.StandardPixmap.SP_MessageBoxWarning)
         to_select = None
         for i, c in enumerate(cands):
-            notes = ", ".join(c["notes"]) + ("  (recommended)" if i == 0 else "")
-            item = QtWidgets.QTreeWidgetItem([c["path"], notes])
+            notes = list(c["notes"])
+            old = c.get("existing_info")
+            if old and old.get("version"):
+                notes = [f"already has version {old['version']}"
+                         if n == "already has this file" else n for n in notes]
+            text = ", ".join(notes) + ("  (recommended)" if i == 0 else "")
+            item = QtWidgets.QTreeWidgetItem([c["path"], text])
             item.setData(0, Qt.ItemDataRole.UserRole, c["path"])
+            item.setData(1, Qt.ItemDataRole.UserRole, c)
             usable = c["writable"] and not c["system"] and not c["managed"]
             item.setIcon(0, icon if usable else warn)
             if not c["on_path"]:
@@ -360,6 +428,27 @@ class ExeInstallDialog(QtWidgets.QDialog):
     def _update_state(self) -> None:
         ok = bool(self._listing.get("source")) and bool(self._selected_dir())
         self.install_btn.setEnabled(ok)
+        self._show_dest_info()
+
+    def _show_dest_info(self) -> None:
+        """Describe the file at the selected destination: new, or what it replaces."""
+        item = self.dir_tree.currentItem()
+        name = self._listing.get("target_name")
+        if item is None or not name:
+            self.dest_info_label.clear()
+            return
+        cand = item.data(1, Qt.ItemDataRole.UserRole) or {}
+        target = html.escape(str(Path(cand.get("path", "")) / name))
+        old = cand.get("existing_info")
+        if not cand.get("has_same_name"):
+            self.dest_info_label.setText(f"Will create <b>{target}</b>")
+            return
+        text = f"<b>{target}</b> exists and will be <b>replaced</b>:"
+        if old:
+            text += info_table_html(self._listing.get("source_info"), old,
+                                    "New file", "Existing file")
+        text += comparison_html(cand.get("comparison"))
+        self.dest_info_label.setText(text)
 
     def do_install(self) -> None:
         src, dest = self._listing.get("source"), self._selected_dir()
@@ -382,13 +471,21 @@ class ExeInstallDialog(QtWidgets.QDialog):
             finally:
                 self._busy(False)
             if code == EXIT_EXISTS and not overwrite:
-                ans = QtWidgets.QMessageBox.question(
-                    self, "Replace File?",
-                    f"{data.get('target')}\n\nalready exists. Replace it?",
-                    QtWidgets.QMessageBox.StandardButton.Yes
-                    | QtWidgets.QMessageBox.StandardButton.No,
-                    QtWidgets.QMessageBox.StandardButton.No)
-                if ans != QtWidgets.QMessageBox.StandardButton.Yes:
+                box = QtWidgets.QMessageBox(self)
+                box.setWindowTitle("Replace File?")
+                box.setIcon(QtWidgets.QMessageBox.Icon.Warning
+                            if data.get("comparison") == "downgrade"
+                            else QtWidgets.QMessageBox.Icon.Question)
+                box.setTextFormat(Qt.TextFormat.RichText)
+                box.setText(
+                    f"<b>{html.escape(str(data.get('target')))}</b> already exists."
+                    + info_table_html(data.get("source_info"), data.get("target_info"))
+                    + "<p>" + comparison_html(data.get("comparison")) + "</p>"
+                    + "<p>Replace it?</p>")
+                box.setStandardButtons(QtWidgets.QMessageBox.StandardButton.Yes
+                                       | QtWidgets.QMessageBox.StandardButton.No)
+                box.setDefaultButton(QtWidgets.QMessageBox.StandardButton.No)
+                if box.exec() != QtWidgets.QMessageBox.StandardButton.Yes:
                     return
                 overwrite = True
                 continue
@@ -403,7 +500,13 @@ class ExeInstallDialog(QtWidgets.QDialog):
         self.result_info = data
         target = data["target"]
         stem = Path(target).stem
-        msg = [f"{'Replaced' if data['replaced'] else 'Installed'} {target}", ""]
+        headline = f"{'Replaced' if data['replaced'] else 'Installed'} {target}"
+        if data["replaced"]:
+            old_v = (data.get("replaced_info") or {}).get("version")
+            new_v = (data.get("source_info") or {}).get("version")
+            if old_v or new_v:
+                headline += f"  (version {old_v or '?'} → {new_v or '?'})"
+        msg = [headline, ""]
         msg += data.get("messages", [])
         if data.get("shadowed_by"):
             msg.append(f"Warning: {data['shadowed_by']} comes earlier on PATH and will "

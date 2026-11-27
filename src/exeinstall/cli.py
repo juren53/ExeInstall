@@ -15,6 +15,7 @@ from typing import Callable, Optional, Sequence
 
 from . import core
 from .core import CandidateDir, ExeInstallError, InstallResult, TargetExistsError
+from .exeinfo import COMPARISON_TEXT, ExeInfo, compare as compare_exe, get_exe_info
 
 EXIT_OK, EXIT_ERROR, EXIT_USAGE, EXIT_CANCELLED, EXIT_EXISTS = 0, 1, 2, 3, 4
 
@@ -42,12 +43,35 @@ def _clean_path(text: str) -> str:
     return text.strip().strip('"').strip("'")
 
 
-def format_candidates(cands: Sequence[CandidateDir]) -> str:
+def _safe_info(path) -> Optional[ExeInfo]:
+    try:
+        return get_exe_info(path)
+    except OSError:
+        return None
+
+
+def print_replace_comparison(src_info: Optional[ExeInfo], target: Path) -> None:
+    """Show the new file next to the one it would overwrite."""
+    old = _safe_info(target)
+    print(f"\n{target} already exists:")
+    print(f"  new:      {src_info.summary() if src_info else '(unreadable)'}")
+    print(f"  existing: {old.summary() if old else '(unreadable)'}")
+    if src_info and old:
+        print(f"  -> {COMPARISON_TEXT[compare_exe(src_info, old)]}")
+
+
+def format_candidates(cands: Sequence[CandidateDir], exe_name: Optional[str] = None) -> str:
     width = max((len(str(c.path)) for c in cands), default=0)
     lines = []
     for i, c in enumerate(cands, 1):
         tag = "  (recommended)" if i == 1 else ""
-        lines.append(f"  [{i}] {str(c.path):<{width}}  {', '.join(c.notes)}{tag}")
+        notes = list(c.notes)
+        if c.has_same_name and exe_name:
+            info = _safe_info(c.path / exe_name)
+            if info and info.version:
+                notes = [f"already has version {info.version}" if n == "already has this file"
+                         else n for n in notes]
+        lines.append(f"  [{i}] {str(c.path):<{width}}  {', '.join(notes)}{tag}")
     return "\n".join(lines)
 
 
@@ -69,7 +93,7 @@ def prompt_destination(
 ) -> Path:
     print(f"\nWhere should {exe_name} be installed?")
     if cands:
-        print(format_candidates(cands))
+        print(format_candidates(cands, exe_name))
     else:
         print("  (no suitable directories found on PATH)")
     print("  [c] enter a different directory")
@@ -115,6 +139,11 @@ def run_cli(
         else:
             src = prompt_source(input_fn)
 
+        src_info = _safe_info(src)
+        print(f"Source: {src}")
+        if src_info:
+            print(f"  {src_info.summary()}")
+
         target_name = name or src.name
         if not target_name.lower().endswith(".exe"):
             target_name += ".exe"
@@ -123,7 +152,9 @@ def run_cli(
         if existing:
             print(f"{target_name} is already on PATH:")
             for i, p in enumerate(existing):
-                print(f"  {p}{'   <- runs now' if i == 0 else ''}")
+                info = _safe_info(p)
+                ver = f"  (version {info.version})" if info and info.version else ""
+                print(f"  {p}{ver}{'   <- runs now' if i == 0 else ''}")
 
         if dest:
             dest_dir = Path(_clean_path(dest)).expanduser()
@@ -138,16 +169,23 @@ def run_cli(
                 dest_dir = prompt_destination(cands, target_name, input_fn)
 
         target = dest_dir / target_name
-        if target.exists() and not overwrite:
-            if assume_yes:
-                raise TargetExistsError(target)
-            if not _confirm(f"{target} already exists. Replace it?", False, input_fn):
-                raise Cancelled
-            overwrite = True
+        if target.exists():
+            print_replace_comparison(src_info, target)
+            if not overwrite:
+                if assume_yes:
+                    raise TargetExistsError(target)
+                if not _confirm("Replace it?", False, input_fn):
+                    raise Cancelled
+                overwrite = True
 
         result = core.install_exe(src, dest_dir, name=target_name, overwrite=overwrite)
-        verb = "Replaced" if result.replaced else "Installed"
-        print(f"{verb} {result.target}")
+        if result.replaced:
+            old = result.replaced_info.version if result.replaced_info else None
+            new = src_info.version if src_info else None
+            change = f"  ({old or '?'} -> {new or '?'})" if (old or new) else ""
+            print(f"Replaced {result.target}{change}")
+        else:
+            print(f"Installed {result.target}")
 
         if not result.on_path:
             if add_to_path is None and not assume_yes:
@@ -208,12 +246,27 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _candidate_dict(c: CandidateDir) -> dict:
-    return {
+def _info_dict(info: Optional[ExeInfo]) -> Optional[dict]:
+    return info.to_dict() if info else None
+
+
+def _comparison(new: Optional[ExeInfo], old: Optional[ExeInfo]) -> Optional[str]:
+    return compare_exe(new, old) if new and old else None
+
+
+def _candidate_dict(c: CandidateDir, target_name: Optional[str] = None,
+                    src_info: Optional[ExeInfo] = None) -> dict:
+    d = {
         "path": str(c.path), "notes": c.notes, "on_path": c.on_path,
         "exists": c.exists, "writable": c.writable, "system": c.system,
         "managed": c.managed, "has_same_name": c.has_same_name, "score": c.score,
+        "existing_info": None, "comparison": None,
     }
+    if c.has_same_name and target_name:
+        old = _safe_info(c.path / target_name)
+        d["existing_info"] = _info_dict(old)
+        d["comparison"] = _comparison(src_info, old)
+    return d
 
 
 def _target_name(source: Optional[str], name: Optional[str]) -> Optional[str]:
@@ -229,17 +282,23 @@ def _emit(obj: dict) -> None:
 
 def _json_list(args: argparse.Namespace) -> int:
     """``--list --json``: everything a front end needs to show choices."""
-    out: dict = {"ok": True, "source": None, "source_error": None}
+    out: dict = {"ok": True, "source": None, "source_error": None, "source_info": None}
+    src_info = None
     if args.source:
         try:
-            out["source"] = str(core.validate_exe(_clean_path(args.source)))
+            src = core.validate_exe(_clean_path(args.source))
+            out["source"] = str(src)
+            src_info = _safe_info(src)
+            out["source_info"] = _info_dict(src_info)
         except ExeInstallError as e:
             out["source_error"] = str(e)
     name = _target_name(args.source, args.name)
     out["target_name"] = name
-    out["existing"] = [str(p) for p in core.find_existing(name)] if name else []
+    existing = core.find_existing(name) if name else []
+    out["existing"] = [str(p) for p in existing]
+    out["existing_info"] = [_info_dict(_safe_info(p)) for p in existing]
     cands = core.find_candidate_dirs(name, include_all=args.all, extra_dirs=args.extra_dir)
-    out["candidates"] = [_candidate_dict(c) for c in cands]
+    out["candidates"] = [_candidate_dict(c, name, src_info) for c in cands]
     _emit(out)
     return EXIT_OK
 
@@ -257,17 +316,24 @@ def _json_install(args: argparse.Namespace) -> int:
             add_to_path=bool(args.add_to_path),
         )
     except TargetExistsError as e:
+        src_info = _safe_info(_clean_path(args.source))
+        old = _safe_info(e.target)
         _emit({"ok": False, "error": str(e), "error_type": "TargetExistsError",
-               "target": str(e.target)})
+               "target": str(e.target), "source_info": _info_dict(src_info),
+               "target_info": _info_dict(old), "comparison": _comparison(src_info, old)})
         return EXIT_EXISTS
     except ExeInstallError as e:
         _emit({"ok": False, "error": str(e), "error_type": type(e).__name__})
         return EXIT_ERROR
+    src_info = _safe_info(result.source)
     _emit({
         "ok": True, "source": str(result.source), "target": str(result.target),
         "replaced": result.replaced, "on_path": result.on_path,
         "shadowed_by": str(result.shadowed_by) if result.shadowed_by else None,
         "messages": result.messages,
+        "source_info": _info_dict(src_info),
+        "replaced_info": _info_dict(result.replaced_info),
+        "comparison": result.comparison,
     })
     return EXIT_OK
 
@@ -281,7 +347,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         cands = core.find_candidate_dirs(
             _target_name(args.source, args.name), include_all=args.all,
             extra_dirs=args.extra_dir)
-        print(format_candidates(cands) if cands else "No suitable directories found.")
+        name = _target_name(args.source, args.name)
+        print(format_candidates(cands, name) if cands else "No suitable directories found.")
         return EXIT_OK
 
     if args.json:
