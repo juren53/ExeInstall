@@ -30,8 +30,7 @@ try:
 except ImportError:  # pragma: no cover - exercised only without PyQt6
     from PySide6 import QtCore, QtGui, QtWidgets  # type: ignore[no-redef]
 
-from . import __version__
-from .constants import CLI_EXE_NAME
+from .constants import APP_NAME, APP_TIMESTAMP, APP_VERSION, CLI_EXE_NAME
 
 Qt = QtCore.Qt
 SK = QtGui.QKeySequence.StandardKey
@@ -141,7 +140,7 @@ class ExeInstallDialog(QtWidgets.QDialog):
         cli_command: Optional[Sequence[str]] = None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("ExeInstall")
+        self.setWindowTitle(f"{APP_NAME}  v{APP_VERSION}")
         self.resize(820, 520)
         self.cli = CliRunner(cli_command)
         self.result_info: Optional[dict] = None
@@ -218,11 +217,16 @@ class ExeInstallDialog(QtWidgets.QDialog):
         self.buttons.addButton(QtWidgets.QDialogButtonBox.StandardButton.Close)
         self.buttons.accepted.connect(self.do_install)
         self.buttons.rejected.connect(self.reject)
-        self.status = QtWidgets.QLabel()
-        bottom = QtWidgets.QHBoxLayout()
-        bottom.addWidget(self.status, 1)
-        bottom.addWidget(self.buttons)
-        layout.addLayout(bottom)
+        layout.addWidget(self.buttons)
+
+        # Footer status bar (ATW pattern): messages left, version + date right.
+        status_bar = QtWidgets.QStatusBar()
+        status_bar.setSizeGripEnabled(False)
+        self.status = QtWidgets.QLabel("Ready")
+        status_bar.addWidget(self.status, 1)
+        self.version_label = QtWidgets.QLabel(f"Ver {APP_VERSION}  ({APP_TIMESTAMP})")
+        status_bar.addPermanentWidget(self.version_label)
+        layout.addWidget(status_bar)
 
     def _build_menus(self) -> None:
         bar = QtWidgets.QMenuBar(self)
@@ -428,11 +432,11 @@ class ExeInstallDialog(QtWidgets.QDialog):
             "  python -m exeinstall --help"))
 
     def show_about(self) -> None:
-        from . import __commit_date__
-        QtWidgets.QMessageBox.about(self, "About ExeInstall", (
-            f"<b>ExeInstall {__version__}</b><br>{__commit_date__}<br><br>"
+        QtWidgets.QMessageBox.about(self, f"About {APP_NAME}", (
+            f"<b>{APP_NAME}</b>&nbsp; v{APP_VERSION}<br><br>"
             "Installs standalone executables into a directory on your PATH.<br>"
-            "GUI front end for <code>python -m exeinstall</code>."))
+            "GUI front end for <code>python -m exeinstall</code>.<br><br>"
+            f"<small>{APP_TIMESTAMP}</small>"))
 
 
 def run_gui(
@@ -463,7 +467,7 @@ def run_self_test(report_path: str) -> int:
     console); returns 0 if every check passed.
     """
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    report: dict = {"app": f"ExeInstallGui {__version__}",
+    report: dict = {"app": f"ExeInstallGui {APP_VERSION}",
                     "frozen": bool(getattr(sys, "frozen", False)),
                     "checks": {}, "info": {}}
     checks = report["checks"]
@@ -471,6 +475,8 @@ def run_self_test(report_path: str) -> int:
         app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv[:1])
         dlg = ExeInstallDialog()
         checks["dialog builds"] = True
+        checks["footer shows version"] = APP_VERSION in dlg.version_label.text()
+        report["info"]["footer"] = dlg.version_label.text()
         report["info"]["cli command"] = " ".join(dlg.cli.command)
         if report["frozen"]:
             checks["ExeInstall.exe found beside GUI"] = (

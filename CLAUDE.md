@@ -10,7 +10,7 @@ ExeInstall installs a standalone Windows `.exe` into a directory on PATH so it c
 - **CLI**: `python -m exeinstall`, built as `ExeInstall.exe` (`cli.py`).
 - **Qt6 GUI**: `ExeInstallGui.exe` (`gui.py`). It is a front end that **drives the CLI** in a subprocess.
 
-GitHub: `juren53/ExeInstall` (public). Current version: v0.1.0. The project follows the ATW/VTW conventions (`~/Projects/audio-tag-writer`, `~/Projects/video-tag-writer`).
+GitHub: `juren53/ExeInstall` (public). Current version: v0.1.1. The project follows the ATW/VTW conventions (`~/Projects/audio-tag-writer`, `~/Projects/video-tag-writer`).
 
 ## Development Commands
 
@@ -66,13 +66,23 @@ All timestamps use US Central Time (CST/CDT), never UTC. This covers changelog h
 
 ## Releasing
 
-There is no `release.ps1` yet. The steps for v0.1.0 were:
+```powershell
+.\release.ps1 -DryRun     # all checks + build + notes; publishes nothing
+.\release.ps1             # asks before publishing   (-Yes, -Draft, -SkipBuild, -NotesFile, -SkipCI)
+```
 
-1. Commit and push with a clean tree.
-2. Run `.\build_exe.ps1`. It fails unless the tests pass, both EXEs report the right ProductVersion, and both self-tests pass.
-3. Write `build\<exe>.sha256` and `build\release_notes_vX.Y.Z.md`: the CHANGELOG section plus a Download section that says to download **both** EXEs into one folder, with sizes and SHA-256 sums.
-4. `git tag -a vX.Y.Z -m "ExeInstall X.Y.Z"; git push origin vX.Y.Z`
-5. `gh release create vX.Y.Z dist\ExeInstall.exe dist\ExeInstallGui.exe build\*.sha256 --verify-tag --title "ExeInstall vX.Y.Z" --notes-file build\release_notes_vX.Y.Z.md`
+`release.ps1` is adapted from VTW. It publishes `APP_VERSION` as `vX.Y.Z`. It stops unless:
+
+- `gh` is logged in
+- the working tree is clean and in sync with origin
+- the tag and release are unused
+- `CHANGELOG.md` has the version header
+- the build passes (`build_exe.ps1`: tests, ProductVersion, self-tests)
+- both EXEs are newer than the last commit
+
+It only warns when the README or CLAUDE.md "Current version" lines are stale. The CI check runs only if `.github/workflows/ci.yml` exists; there is no workflow yet.
+
+The release notes come from `notes/release/vX.Y.Z.md` if that file exists, otherwise from the CHANGELOG section. A Download section is always added: download both EXEs into one folder, plus sizes and SHA-256. The script creates an annotated tag, pushes it, then runs `gh release create --verify-tag` with both EXEs and their `.sha256` files. To test it without publishing, use a scratch clone whose origin is a local bare repo, since `-DryRun` in the real repo stops on an existing tag.
 
 ## Git
 Commit trailer: `Coding assistance by: <Model Name> <noreply@anthropic.com>` (from the user's global CLAUDE.md). In PowerShell, pass multi-line commit messages with `git commit -F <file>`, because a piped here-string to `-F -` fails.

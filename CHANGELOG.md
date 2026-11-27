@@ -5,6 +5,22 @@ All notable changes to the ExeInstall project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## ExeInstall [0.1.1] - 2026-11-27 1653 CST
+
+### Added
+- `release.ps1`, adapted from VTW. It checks that the tree is clean and pushed, the
+  tag is unused, the CHANGELOG has an entry and the build passes. Then it tags
+  `vX.Y.Z` and publishes both EXEs with SHA-256 files. `-DryRun` publishes nothing.
+- `CLAUDE.md` with project rules, build pitfalls and the release procedure.
+
+### Changed
+- GUI: the version and release date now appear in a footer status bar
+  (`Ver X.Y.Z  (YYYY-MM-DD HH:MM)`) and the window title (`ExeInstall  vX.Y.Z`),
+  following the ATW pattern. Status messages are on the left of the footer.
+- About box shows `APP_TIMESTAMP` (the release date) instead of the
+  clock-computed `__commit_date__`.
+- GUI `--self-test` checks that the footer shows the version.
+
 ## ExeInstall [0.1.0] - 2026-11-27 1230 CST
 
 ### Added

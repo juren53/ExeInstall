@@ -9,7 +9,7 @@ it as a command. ExeInstall comes in three forms:
 | **GUI** | `ExeInstallGui.exe` or `python -m exeinstall --gui` | Qt6 front end; it runs the CLI for every action |
 | **Library** | `import exeinstall` | Functions you can call from other Python programs, with no prompts |
 
-**Current version:** 0.1.0 (2026-11-27). See [CHANGELOG.md](CHANGELOG.md).
+**Current version:** 0.1.1 (2026-11-27). See [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does
 
@@ -139,6 +139,18 @@ The script creates `venv\`, installs PyQt6, PyInstaller and pytest, then:
 4. checks each EXE's `ProductVersion`
 5. self-tests both: the CLI's `--version` and `--list --json`, and the GUI's
    offscreen `--self-test`, which confirms it can find and drive `ExeInstall.exe`
+
+## Releasing
+
+```powershell
+.\release.ps1 -DryRun        # every check + build + notes, publishes nothing
+.\release.ps1                # same, then asks before publishing to GitHub
+```
+
+The script stops unless the working tree is clean and pushed, the tag is unused,
+`CHANGELOG.md` has an entry for the version, and the build and self-tests pass.
+It then tags `vX.Y.Z` and publishes both EXEs with SHA-256 checksums. Options:
+`-Yes`, `-Draft`, `-SkipBuild`, `-NotesFile x.md`, and `-SkipCI` (emergencies only).
 
 ## Versioning
 
