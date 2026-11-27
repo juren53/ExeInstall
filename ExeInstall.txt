@@ -1,0 +1,18 @@
+ExeInstall
+
+I would like to create a Win 11 install utility that 
+
+
+1. allows a user to select an EXE file from an available file system
+
+2. search the users path for locations where similar EXE are stored to make them available as CLI commands.  often  ~\bin or ~\.local\bin
+
+3. prompt user  where thet want the EXE file copied to
+
+4. copy the EXE file to the selected directory
+
+
+I would like to make this a generic Python program that could be called by other Python programs and/or used by users in standalone mode
+
+
+call it ExeInstall

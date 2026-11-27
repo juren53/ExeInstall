@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "exeinstall"
+dynamic = ["version"]
+description = "Install standalone Windows .exe files into a directory on PATH (CLI + Qt6 GUI)"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+classifiers = [
+    "Operating System :: Microsoft :: Windows",
+    "Environment :: Console",
+    "Environment :: Win32 (MS Windows)",
+    "Programming Language :: Python :: 3",
+]
+
+[project.optional-dependencies]
+gui = ["PyQt6>=6.4"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+exeinstall = "exeinstall.cli:main"
+
+[project.gui-scripts]
+exeinstall-gui = "exeinstall.gui:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "exeinstall.constants.APP_VERSION" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
