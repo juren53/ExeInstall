@@ -10,7 +10,7 @@ ExeInstall installs a standalone Windows `.exe` into a directory on PATH so it c
 - **CLI**: `python -m exeinstall`, built as `ExeInstall.exe` (`cli.py`).
 - **Qt6 GUI**: `ExeInstallGui.exe` (`gui.py`). It is a front end that **drives the CLI** in a subprocess.
 
-GitHub: `juren53/ExeInstall` (public). Current version: v0.1.2b. The project follows the ATW/VTW conventions (`~/Projects/audio-tag-writer`, `~/Projects/video-tag-writer`).
+GitHub: `juren53/ExeInstall` (public). Current version: v0.1.2c. The project follows the ATW/VTW conventions (`~/Projects/audio-tag-writer`, `~/Projects/video-tag-writer`).
 
 ## Development Commands
 
@@ -65,6 +65,7 @@ All timestamps use US Central Time (CST/CDT), never UTC. This covers changelog h
 ### Version numbering
 - Releases are `v0.X.Y`; point releases are `v0.X.Ya/b`.
 - To bump the version, update `src/exeinstall/constants.py` (`APP_VERSION`, `APP_TIMESTAMP`), the **Current version** line in `README.md`, the version line in this file, and add `## ExeInstall [X.Y.Z] - YYYY-MM-DD HHMM CST` to `CHANGELOG.md` (Keep a Changelog sections).
+- A point-release letter maps to the 4th numeric field of the version resource (`0.1.2b` → `0.1.2.2`, in `generate_version_info.version_tuple`). `exeinfo._version_tuple` prefers a lettered version string over the numeric version, because builds before 0.1.2b wrote `0.1.2.0` for 0.1.2, 0.1.2a and 0.1.2b alike.
 - `pyproject.toml` and the EXE version resources (`generate_version_info.py` → `version_info_cli.txt` / `version_info_gui.txt`, which are gitignored) read `APP_VERSION`. Don't edit them by hand.
 - `__commit_date__` in `__init__.py` is computed from the clock. Never hardcode it.
 

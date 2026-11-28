@@ -9,7 +9,7 @@ it as a command. ExeInstall comes in three forms:
 | **GUI** | `ExeInstallGui.exe` or `python -m exeinstall --gui` | Qt6 front end; it runs the CLI for every action |
 | **Library** | `import exeinstall` | Functions you can call from other Python programs, with no prompts |
 
-**Current version:** 0.1.2b (2026-11-27). See [CHANGELOG.md](CHANGELOG.md).
+**Current version:** 0.1.2c (2026-11-27). See [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does
 

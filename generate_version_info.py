@@ -27,8 +27,15 @@ def read_constant(name: str) -> str:
 
 
 def version_tuple(v: str) -> tuple:
-    """'0.7.14a' -> (0, 7, 14, 0)"""
+    """'0.1.2' -> (0, 1, 2, 0); a point-release letter becomes the 4th field:
+    '0.1.2a' -> (0, 1, 2, 1), '0.1.2b' -> (0, 1, 2, 2). Keeps the numeric
+    FILEVERSION ordered the same way as the ATW/VTW version strings."""
     parts = [int(re.sub(r'[^0-9].*$', '', x) or 0) for x in v.split('.')]
+    m = re.search(r'\d([a-z])$', v.strip().lower())
+    if m and len(parts) < 4:
+        while len(parts) < 3:
+            parts.append(0)
+        parts.append(ord(m.group(1)) - ord('a') + 1)
     while len(parts) < 4:
         parts.append(0)
     return tuple(parts[:4])

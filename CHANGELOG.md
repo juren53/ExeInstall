@@ -5,6 +5,16 @@ All notable changes to the ExeInstall project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## ExeInstall [0.1.2c] - 2026-11-27 1838 CST
+
+### Fixed
+- Point-release letters now count in version comparisons: 0.1.2 < 0.1.2a <
+  0.1.2b < 0.1.3. Before, all three 0.1.2 builds compared as "same version",
+  because the numeric version resource dropped the letter. A lettered version
+  string (`FileVersion`/`ProductVersion`) now takes precedence over the numeric one.
+- The EXE version resources put the letter in the 4th field
+  (`0.1.2b` -> `0.1.2.2`), so Explorer and other tools order them correctly too.
+
 ## ExeInstall [0.1.2b] - 2026-11-27 1829 CST
 
 ### Changed

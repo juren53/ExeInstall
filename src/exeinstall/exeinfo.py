@@ -189,17 +189,35 @@ def get_exe_info(path: PathLike) -> ExeInfo:
     return info
 
 
-def _version_tuple(info: ExeInfo) -> Optional[tuple]:
-    text = info.fixed_version
-    if not text or text == "0.0.0.0":
-        text = info.file_version or info.product_version
-    if not text:
-        return None
-    nums = re.findall(r"\d+", text.split(" ")[0])
+_SUFFIXED = re.compile(r"^(\d+(?:\.\d+)*)([a-z])$", re.IGNORECASE)
+
+
+def _parse_version(text: str) -> Optional[tuple]:
+    """'1.2.3' -> (1, 2, 3, 0, 0). A trailing point-release letter ranks after
+    the plain version: '0.7.14a' -> (0, 7, 14, 0, 1), so 0.1.2 < 0.1.2a < 0.1.2b."""
+    token = text.strip().split(" ")[0]
+    m = _SUFFIXED.match(token)
+    if m:
+        nums = [int(n) for n in m.group(1).split(".")][:4]
+        letter = ord(m.group(2).lower()) - ord("a") + 1
+    else:
+        nums = [int(n) for n in re.findall(r"\d+", token)[:4]]
+        letter = 0
     if not nums:
         return None
-    t = [int(n) for n in nums[:4]]
-    return tuple(t + [0] * (4 - len(t)))
+    return tuple(nums + [0] * (4 - len(nums)) + [letter])
+
+
+def _version_tuple(info: ExeInfo) -> Optional[tuple]:
+    text = info.file_version or info.product_version
+    # A lettered version string ("0.1.2a") is more precise than the numeric
+    # VS_FIXEDFILEINFO, which older builds wrote as 0.1.2.0 for 0.1.2, a and b.
+    if text and _SUFFIXED.match(text.strip().split(" ")[0]):
+        return _parse_version(text)
+    fixed = info.fixed_version
+    if fixed and fixed != "0.0.0.0":
+        return _parse_version(fixed)
+    return _parse_version(text) if text else None
 
 
 def _same_bytes(a: Path, b: Path, chunk: int = 1 << 20) -> bool:

@@ -184,6 +184,33 @@ def test_compare():
     assert exeinfo.compare(a, b) == "upgrade"
 
 
+def test_compare_point_release_suffix():
+    def mk(path, s, fixed=None, size=10):
+        return exeinfo.ExeInfo(path=path, size=size, file_version=s, fixed_version=fixed)
+    # pre-0.1.2b builds wrote 0.1.2.0 as the fixed version for 0.1.2, a and b
+    v012 = mk("x0", "0.1.2", "0.1.2.0", 1)
+    v012a = mk("x1", "0.1.2a", "0.1.2.0", 2)
+    v012b = mk("x2", "0.1.2b", "0.1.2.2", 3)
+    assert exeinfo.compare(v012a, v012) == "upgrade"
+    assert exeinfo.compare(v012b, v012a) == "upgrade"
+    assert exeinfo.compare(v012a, v012b) == "downgrade"
+    assert exeinfo.compare(mk("x3", "0.1.3", "0.1.3.0"), v012b) == "upgrade"
+    assert exeinfo.compare(mk("x4", "0.7.14a"), mk("x5", "0.7.6", size=11)) == "upgrade"
+
+
+def test_generate_version_info_suffix():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "gvi", Path(__file__).resolve().parents[1] / "generate_version_info.py")
+    gvi = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gvi)
+    assert gvi.version_tuple("0.1.2") == (0, 1, 2, 0)
+    assert gvi.version_tuple("0.1.2a") == (0, 1, 2, 1)
+    assert gvi.version_tuple("0.1.2b") == (0, 1, 2, 2)
+    assert gvi.version_tuple("1.0") == (1, 0, 0, 0)
+    assert gvi.version_tuple("1.2.3.4") == (1, 2, 3, 4)
+
+
 def test_replace_reports_old_info_and_identical(env):
     core.install_exe(env["exe"], env["bin"])
     r = core.install_exe(env["exe"], env["bin"], overwrite=True)
