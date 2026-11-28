@@ -10,7 +10,7 @@ ExeInstall installs a standalone Windows `.exe` into a directory on PATH so it c
 - **CLI**: `python -m exeinstall`, built as `ExeInstall.exe` (`cli.py`).
 - **Qt6 GUI**: `ExeInstallGui.exe` (`gui.py`). It is a front end that **drives the CLI** in a subprocess.
 
-GitHub: `juren53/ExeInstall` (public). Current version: v0.1.2a. The project follows the ATW/VTW conventions (`~/Projects/audio-tag-writer`, `~/Projects/video-tag-writer`).
+GitHub: `juren53/ExeInstall` (public). Current version: v0.1.2b. The project follows the ATW/VTW conventions (`~/Projects/audio-tag-writer`, `~/Projects/video-tag-writer`).
 
 ## Development Commands
 

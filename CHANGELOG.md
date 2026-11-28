@@ -5,6 +5,12 @@ All notable changes to the ExeInstall project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## ExeInstall [0.1.2b] - 2026-11-27 1829 CST
+
+### Changed
+- After a replace, the CLI and GUI say "no version" instead of "?" for a file
+  with no version resource, e.g. `Replaced ...\which.exe  (no version -> 2.20.3144.29473)`.
+
 ## ExeInstall [0.1.2a] - 2026-11-27 1818 CST
 
 ### Fixed

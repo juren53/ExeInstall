@@ -182,7 +182,8 @@ def run_cli(
         if result.replaced:
             old = result.replaced_info.version if result.replaced_info else None
             new = src_info.version if src_info else None
-            change = f"  ({old or '?'} -> {new or '?'})" if (old or new) else ""
+            change = (f"  ({old or 'no version'} -> {new or 'no version'})"
+                      if (old or new) else "")
             print(f"Replaced {result.target}{change}")
         else:
             print(f"Installed {result.target}")

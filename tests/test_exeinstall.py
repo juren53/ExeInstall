@@ -222,5 +222,19 @@ def test_cli_interactive_shows_comparison(env, capsys):
     assert "already exists:" in out and "new:" in out and "existing:" in out
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="version.dll is Windows-only")
+def test_cli_replace_message_without_old_version(env, capsys):
+    import shutil
+    src = env["tmp"] / "downloads" / "tool.exe"
+    shutil.copy2(sys.executable, src)          # has a version resource
+    _fake_pe(env["bin"] / "tool.exe", 0, b"old")  # has none
+    r = cli.run_cli(str(src), str(env["bin"]), overwrite=True, assume_yes=True,
+                    add_to_path=False)
+    out = capsys.readouterr().out
+    assert r is not None and r.replaced
+    line = next(l for l in out.splitlines() if l.startswith("Replaced"))
+    assert "(no version -> " in line and "?" not in line
+
+
 def test_cli_yes_requires_source(env, capsys):
     assert cli.main(["--yes", "--cli"]) == cli.EXIT_ERROR

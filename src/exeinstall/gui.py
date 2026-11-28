@@ -505,7 +505,7 @@ class ExeInstallDialog(QtWidgets.QDialog):
             old_v = (data.get("replaced_info") or {}).get("version")
             new_v = (data.get("source_info") or {}).get("version")
             if old_v or new_v:
-                headline += f"  (version {old_v or '?'} → {new_v or '?'})"
+                headline += f"  ({old_v or 'no version'} → {new_v or 'no version'})"
         msg = [headline, ""]
         msg += data.get("messages", [])
         if data.get("shadowed_by"):
