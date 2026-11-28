@@ -5,6 +5,15 @@ All notable changes to the ExeInstall project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## ExeInstall [0.1.2a] - 2026-11-27 1818 CST
+
+### Fixed
+- The compiled `ExeInstall.exe` (and so the GUI) showed no version details for an
+  EXE given by a **relative** path, such as `.\tool.exe` or a relative path typed into
+  the GUI. `GetFileVersionInfo` resolves relative names via the DLL search order,
+  and PyInstaller's `SetDllDirectory()` removes the current directory from it. The
+  path is now always made absolute first. A test reproduces the PyInstaller condition.
+
 ## ExeInstall [0.1.2] - 2026-11-27 1710 CST
 
 ### Added

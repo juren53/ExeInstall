@@ -10,7 +10,7 @@ ExeInstall installs a standalone Windows `.exe` into a directory on PATH so it c
 - **CLI**: `python -m exeinstall`, built as `ExeInstall.exe` (`cli.py`).
 - **Qt6 GUI**: `ExeInstallGui.exe` (`gui.py`). It is a front end that **drives the CLI** in a subprocess.
 
-GitHub: `juren53/ExeInstall` (public). Current version: v0.1.2. The project follows the ATW/VTW conventions (`~/Projects/audio-tag-writer`, `~/Projects/video-tag-writer`).
+GitHub: `juren53/ExeInstall` (public). Current version: v0.1.2a. The project follows the ATW/VTW conventions (`~/Projects/audio-tag-writer`, `~/Projects/video-tag-writer`).
 
 ## Development Commands
 
@@ -52,6 +52,7 @@ The user asked for this design. `gui.py` must **not** import or call `core`. Eve
 - The onefile GUI adds its `_MEI…` extraction folder to PATH. `CliRunner._child_env()` removes it and sets `PYINSTALLER_RESET_ENVIRONMENT=1`. Without that, the CLI offers the temp folder as an install target.
 - `ExeInstall.exe` excludes PyQt6, PySide6 and `exeinstall.gui` (`ExeInstall.spec`). When the frozen CLI gets no arguments, it falls back to terminal prompts. Don't make the CLI depend on Qt.
 - `runtime_tmpdir` is `%LOCALAPPDATA%\ExeInstall\runtime`, never CWD-relative (ATW issue #6).
+- Pass **absolute paths** to any Win32 API that resolves names through the DLL search order, such as `GetFileVersionInfo` or `LoadLibrary`. PyInstaller's `SetDllDirectory()` removes the CWD from that order, so a relative path works from source but silently fails in the EXE. 0.1.2 shipped with this bug.
 
 ### Directory scanning
 - **Never probe writability in system directories** (Windows, Program Files, ProgramData). Creating a temp file there blocks indefinitely on this machine. For those directories, `find_candidate_dirs` uses `_is_elevated()` instead.

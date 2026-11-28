@@ -155,6 +155,22 @@ def test_version_resource_of_real_exe():
     assert d["version"] and d["summary"] and d["size_text"]
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="version.dll is Windows-only")
+def test_version_resource_relative_path_under_set_dll_directory(tmp_path, monkeypatch):
+    """PyInstaller calls SetDllDirectory(), which removes the CWD from the DLL
+    search order that GetFileVersionInfo uses for relative names."""
+    import ctypes
+    import shutil
+    shutil.copy2(sys.executable, tmp_path / "py_copy.exe")
+    monkeypatch.chdir(tmp_path)
+    k32 = ctypes.windll.kernel32
+    k32.SetDllDirectoryW(str(tmp_path / "elsewhere"))
+    try:
+        assert exeinfo.get_exe_info("py_copy.exe").fixed_version
+    finally:
+        k32.SetDllDirectoryW(None)
+
+
 def test_compare():
     def mk(path, ver, size=10):
         return exeinfo.ExeInfo(path=str(path), size=size, fixed_version=ver)

@@ -128,11 +128,15 @@ def _version_resource(path: Path) -> dict:
                                    ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.UINT)]
     ver.VerQueryValueW.restype = wintypes.BOOL
 
-    size = ver.GetFileVersionInfoSizeW(str(path), None)
+    # Always an absolute path: GetFileVersionInfo resolves relative names via the
+    # DLL search order, and PyInstaller's SetDllDirectory() drops the CWD from it,
+    # so a relative path silently finds nothing in the frozen EXE.
+    full = os.path.abspath(path)
+    size = ver.GetFileVersionInfoSizeW(full, None)
     if not size:
         return {}
     buf = ctypes.create_string_buffer(size)
-    if not ver.GetFileVersionInfoW(str(path), 0, size, buf):
+    if not ver.GetFileVersionInfoW(full, 0, size, buf):
         return {}
 
     def query(sub: str):
